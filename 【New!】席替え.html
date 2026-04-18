@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教室の席替えくん PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .desk-wood {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            box-shadow: 0 4px 0 #92400e, 0 8px 15px rgba(0,0,0,0.1);
+            transform: rotateX(10deg);
+        }
+
+        .desk-empty {
+            background: #e2e8f0;
+            box-shadow: 0 2px 0 #cbd5e1;
+            opacity: 0.6;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
+        .hidden-name {
+            color: transparent !important;
+            user-select: none;
+            background: #f1f5f9;
+        }
+
+        /* 派手な演出用のアニメーション */
+        @keyframes flip-in {
+            0% { transform: perspective(400px) rotateY(90deg); opacity: 0; }
+            100% { transform: perspective(400px) rotateY(0deg); opacity: 1; }
+        }
+        .reveal-anim {
+            animation: flip-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        @keyframes shuffle-float {
+            0%, 100% { transform: translateY(0) scale(0.92); filter: brightness(1); }
+            50% { transform: translateY(-5px) scale(0.95); filter: brightness(1.2); }
+        }
+        .shuffling-cell {
+            animation: shuffle-float 0.15s infinite ease-in-out;
+        }
+
+        @keyframes success-ping {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+            70% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        .success-hit {
+            animation: success-ping 0.6s ease-out;
+        }
+
+        .accordion-content {
+            display: none;
+        }
+        .accordion-content.active {
+            display: block;
+        }
+
+        /* 背景にグリッド線を追加して「教室感」をアップ */
+        .classroom-floor {
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+    </style>
+</head>
+<body class="overflow-hidden classroom-floor">
+
+    <!-- 教室の背景装飾 -->
+    <div class="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-slate-200 to-slate-100 border-b-4 border-slate-300 -z-10"></div>
+
+    <div class="h-screen max-w-[1400px] mx-auto p-3 flex flex-col lg:flex-row gap-4 relative z-10">
+        
+        <!-- メイン教室エリア -->
+        <div class="flex-1 flex flex-col min-h-0">
+            <header class="mb-3 flex flex-col sm:flex-row items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 bg-white/80 backdrop-blur px-3 py-1 rounded-full shadow-sm border border-slate-200">
+                    <i data-lucide="school" class="w-4 h-4 text-amber-600"></i>
+                    <h1 class="text-base font-bold text-slate-700 tracking-tight">教室の席替えくん <span class="text-amber-500 italic ml-1">VFX Edit</span></h1>
+                </div>
+                <button id="shuffleBtn" class="relative overflow-hidden group px-8 py-2.5 bg-slate-800 text-white rounded-xl font-black text-sm shadow-xl transition-all hover:bg-slate-700 active:scale-95">
+                    <div class="absolute inset-0 bg-gradient-to-r from-amber-500 to-orange-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                    <div class="relative flex items-center gap-2">
+                        <i data-lucide="sparkles" id="shuffleIcon" class="w-4 h-4"></i>
+                        <span id="shuffleText">運命の席替え</span>
+                    </div>
+                </button>
+            </header>
+
+            <!-- 教室ボード -->
+            <div class="flex-1 bg-[#fdfcf0] rounded-[2rem] p-4 sm:p-6 shadow-2xl border-b-8 border-slate-300 relative overflow-hidden flex flex-col items-center justify-center">
+                <!-- 装飾：窓の光など -->
+                <div class="absolute top-0 right-0 w-64 h-full bg-gradient-to-l from-white/20 to-transparent pointer-events-none"></div>
+
+                <div class="w-full max-w-4xl h-full flex flex-col justify-center">
+                    <!-- 教卓セクション -->
+                    <div class="w-40 sm:w-56 mx-auto mb-8 shrink-0">
+                        <div class="h-3 bg-slate-700 rounded-t-full shadow-lg"></div>
+                        <div class="h-10 bg-slate-800 flex items-center justify-center border-b-4 border-slate-900 rounded-b-xl shadow-xl">
+                            <span class="text-slate-400 font-bold tracking-[0.6em] text-[10px] animate-pulse">BLACKBOARD / FRONT</span>
+                        </div>
+                    </div>
+
+                    <!-- 座席グリッド -->
+                    <div id="seatingGrid" class="grid grid-cols-6 gap-3 sm:gap-4 items-center justify-items-center">
+                        <!-- JSで生成 -->
+                    </div>
+                </div>
+            </div>
+            <div id="errorMsg" class="mt-2 hidden text-red-500 text-center font-bold bg-white p-2 rounded-lg border-2 border-red-100 text-xs shadow-sm"></div>
+        </div>
+
+        <!-- 設定サイドバー -->
+        <div class="w-full lg:w-[300px] flex flex-col shrink-0 min-h-0">
+            <div class="bg-white/90 backdrop-blur border border-slate-200 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-full">
+                <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
+                    <h2 class="font-bold text-slate-700 flex items-center gap-2 text-sm">
+                        <i data-lucide="cpu" class="w-4 h-4 text-slate-400"></i> アルゴリズム設定
+                    </h2>
+                    <button id="togglePrivacy" class="p-2 rounded-xl transition-all bg-amber-100 text-amber-600 shadow-sm hover:bg-amber-200" title="個人情報を隠す">
+                        <i data-lucide="eye-off" id="privacyIcon" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto custom-scrollbar p-1">
+                    
+                    <!-- 生徒名簿 -->
+                    <div class="accordion mb-1">
+                        <button class="accordion-trigger w-full flex items-center justify-between p-3 bg-white hover:bg-slate-50 border border-slate-100 rounded-2xl mb-1 transition-all" data-target="listSection">
+                            <div class="flex items-center gap-2">
+                                <div class="p-1.5 rounded-lg bg-indigo-100 text-indigo-600"><i data-lucide="users" class="w-4 h-4"></i></div>
+                                <span class="font-bold text-xs">クラス名簿</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-300 transition-transform"></i>
+                        </button>
+                        <div id="listSection" class="accordion-content p-2 grid grid-cols-2 gap-2 bg-slate-50/50 rounded-2xl active">
+                            <!-- JSで生成 -->
+                        </div>
+                    </div>
+
+                    <!-- 前方指定 -->
+                    <div class="accordion mb-1">
+                        <button class="accordion-trigger w-full flex items-center justify-between p-3 bg-white hover:bg-slate-50 border border-slate-100 rounded-2xl mb-1 transition-all" data-target="frontSection">
+                            <div class="flex items-center gap-2">
+                                <div class="p-1.5 rounded-lg bg-emerald-100 text-emerald-600"><i data-lucide="arrow-up-circle" class="w-4 h-4"></i></div>
+                                <span class="font-bold text-xs">前方の希望</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-300"></i>
+                        </button>
+                        <div id="frontSection" class="accordion-content p-2 space-y-2 bg-slate-50/50 rounded-2xl">
+                            <div id="frontList" class="space-y-1.5"></div>
+                            <button id="addFrontBtn" class="w-full py-2 bg-white border-2 border-dashed border-slate-200 rounded-xl text-[10px] font-bold text-slate-400 hover:border-emerald-400 hover:text-emerald-500 transition-all">+ 指定を追加</button>
+                        </div>
+                    </div>
+
+                    <!-- 固定席 -->
+                    <div class="accordion mb-1">
+                        <button class="accordion-trigger w-full flex items-center justify-between p-3 bg-white hover:bg-slate-50 border border-slate-100 rounded-2xl mb-1 transition-all" data-target="fixedSection">
+                            <div class="flex items-center gap-2">
+                                <div class="p-1.5 rounded-lg bg-slate-200 text-slate-700"><i data-lucide="lock" class="w-4 h-4"></i></div>
+                                <span class="font-bold text-xs">座席の固定</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-300"></i>
+                        </button>
+                        <div id="fixedSection" class="accordion-content p-2 space-y-2 bg-slate-50/50 rounded-2xl">
+                            <div id="fixedList" class="space-y-1.5"></div>
+                            <button id="addFixedBtn" class="w-full py-2 bg-white border-2 border-dashed border-slate-200 rounded-xl text-[10px] font-bold text-slate-400 hover:border-slate-400 hover:text-slate-600 transition-all">+ 固定を追加</button>
+                        </div>
+                    </div>
+
+                    <!-- 関係性 -->
+                    <div class="accordion mb-1">
+                        <button class="accordion-trigger w-full flex items-center justify-between p-3 bg-white hover:bg-slate-50 border border-slate-100 rounded-2xl mb-1 transition-all" data-target="relationSection">
+                            <div class="flex items-center gap-2">
+                                <div class="p-1.5 rounded-lg bg-rose-100 text-rose-600"><i data-lucide="heart" class="w-4 h-4"></i></div>
+                                <span class="font-bold text-xs">相性・配慮</span>
+                            </div>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-300"></i>
+                        </button>
+                        <div id="relationSection" class="accordion-content p-2 space-y-2 bg-slate-50/50 rounded-2xl">
+                            <div id="relationList" class="space-y-1.5"></div>
+                            <button id="addRelationBtn" class="w-full py-2 bg-white border-2 border-dashed border-slate-200 rounded-xl text-[10px] font-bold text-slate-400 hover:border-rose-400 hover:text-rose-500 transition-all">+ ルールを追加</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="p-3 border-t border-slate-100 flex flex-col items-center gap-1 bg-slate-50/80">
+                    <div class="flex items-center gap-2 text-slate-400">
+                        <i data-lucide="award" class="w-4 h-4"></i>
+                        <span class="text-[9px] font-black tracking-[0.2em] uppercase">Academic Simulator</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- データ管理 ---
+        let students = [];
+        for (let i = 1; i <= 36; i++) {
+            students.push({ id: i, name: `生徒${String(i).padStart(2, '0')}`, gender: i <= 18 ? 'male' : 'female' });
+        }
+
+        let seats = Array(36).fill(null);
+        let frontConstraints = [];
+        let fixedConstraints = [];
+        let relationConstraints = [];
+        let hideSensitiveInfo = true;
+        let isShuffling = false;
+
+        // --- 初期化 ---
+        function init() {
+            renderSeatingGrid();
+            renderStudentList();
+            renderFrontConstraints();
+            renderFixedConstraints();
+            renderRelationConstraints();
+            lucide.createIcons();
+            
+            seats = shuffleArray([...students]);
+            renderSeatingGrid();
+        }
+
+        function shuffleArray(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        // --- UIレンダリング ---
+        function renderSeatingGrid(targetSeats = null, revealedIndices = null, isFinal = false) {
+            const grid = document.getElementById('seatingGrid');
+            grid.innerHTML = '';
+            
+            for (let i = 0; i < 36; i++) {
+                const s = targetSeats ? targetSeats[i] : seats[i];
+                const isRevealed = revealedIndices && revealedIndices.includes(i);
+                const genderClass = s && (isRevealed || !targetSeats) ? (s.gender === 'male' ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-800') : 'bg-slate-200 text-slate-400';
+                
+                // アニメーションクラスの決定
+                let cellClass = "";
+                if (targetSeats && !isRevealed) cellClass = "shuffling-cell";
+                if (isRevealed && isFinal) cellClass = "reveal-anim success-hit";
+                else if (isRevealed) cellClass = "reveal-anim";
+
+                const deskTypeClass = isRevealed || !targetSeats ? 'desk-wood' : 'desk-empty';
+                
+                const html = `
+                    <div class="relative group w-full max-w-[90px] flex flex-col justify-center">
+                        <div class="aspect-[1.4/1] w-full rounded-xl transition-all duration-500 relative ${deskTypeClass} ${cellClass} flex flex-col items-center justify-center border-t border-white/30">
+                            ${isRevealed || !targetSeats ? '<div class="absolute top-1 left-1 w-1/3 h-0.5 bg-white/30 rounded-full"></div>' : ''}
+                            <div class="w-[85%] overflow-hidden">
+                                <div class="px-1.5 py-1 rounded-lg shadow-sm font-black text-[10px] sm:text-[11px] text-center truncate ${genderClass}">
+                                    ${(isRevealed || !targetSeats) ? (s ? s.name : '空席') : '???'}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="w-1/2 mx-auto h-1.5 bg-slate-800/10 rounded-full mt-2 blur-[1px]"></div>
+                    </div>
+                `;
+                grid.insertAdjacentHTML('beforeend', html);
+            }
+        }
+
+        function renderStudentList() {
+            const container = document.getElementById('listSection');
+            container.innerHTML = students.map(s => `
+                <div class="flex flex-col gap-0.5 group">
+                    <span class="text-[9px] font-bold text-slate-400 ml-1 group-hover:text-amber-500 transition-colors">${s.id} (${s.gender === 'male' ? '男子' : '女子'})</span>
+                    <input type="text" value="${s.name}" oninput="updateStudentName(${s.id}, this.value)" 
+                           class="bg-white border border-slate-200 rounded-xl px-2 py-1 text-[11px] font-bold text-slate-600 outline-none focus:ring-2 focus:ring-amber-400/20 focus:border-amber-400 transition-all">
+                </div>
+            `).join('');
+        }
+
+        function renderFrontConstraints() {
+            const container = document.getElementById('frontList');
+            container.innerHTML = frontConstraints.map((c, i) => `
+                <div class="flex gap-2 items-center p-2 bg-white rounded-xl border border-slate-100 shadow-sm hover:border-emerald-200 transition-all">
+                    <div class="flex-1">${getStudentSelectHtml(c.studentId, (val) => updateFront(i, 'studentId', val))}</div>
+                    <select onchange="updateFront(${i}, 'maxRow', this.value)" class="bg-slate-50 text-[10px] font-black rounded-lg p-1 border-none outline-none text-slate-500">
+                        <option value="0" ${c.maxRow == 0 ? 'selected' : ''}>1列目</option>
+                        <option value="1" ${c.maxRow == 1 ? 'selected' : ''}>2列目</option>
+                        <option value="2" ${c.maxRow == 2 ? 'selected' : ''}>3列目</option>
+                    </select>
+                    <button onclick="removeFront(${i})" class="text-slate-300 hover:text-rose-500 p-1 transition-colors"><i data-lucide="x-circle" class="w-4 h-4"></i></button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderFixedConstraints() {
+            const container = document.getElementById('fixedList');
+            container.innerHTML = fixedConstraints.map((c, i) => `
+                <div class="flex gap-2 items-center p-2 bg-white rounded-xl border border-slate-100 shadow-sm">
+                    <div class="flex-1">${getStudentSelectHtml(c.studentId, (val) => updateFixed(i, 'studentId', val))}</div>
+                    <select onchange="updateFixed(${i}, 'index', this.value)" class="bg-slate-50 text-[10px] font-black rounded-lg p-1 border-none outline-none text-slate-500">
+                        ${Array.from({length:36}, (_,idx) => `<option value="${idx}" ${c.index == idx ? 'selected' : ''}>席:${Math.floor(idx/6)+1}-${idx%6+1}</option>`).join('')}
+                    </select>
+                    <button onclick="removeFixed(${i})" class="text-slate-300 hover:text-rose-500 p-1 transition-colors"><i data-lucide="x-circle" class="w-4 h-4"></i></button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderRelationConstraints() {
+            const container = document.getElementById('relationList');
+            container.innerHTML = relationConstraints.map((c, i) => `
+                <div class="p-2 bg-white rounded-xl border border-slate-100 space-y-2 shadow-sm hover:border-rose-100 transition-all">
+                    <div class="flex gap-1.5 items-center">
+                        <div class="flex-1">${getStudentSelectHtml(c.studentId1, (val) => updateRelation(i, 'studentId1', val))}</div>
+                        <i data-lucide="repeat" class="w-3 h-3 text-slate-300"></i>
+                        <div class="flex-1">${getStudentSelectHtml(c.studentId2, (val) => updateRelation(i, 'studentId2', val))}</div>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <div class="flex bg-slate-100 rounded-lg p-1 gap-1">
+                            <button onclick="updateRelation(${i}, 'type', 'close')" class="px-3 py-1 text-[10px] font-black rounded-md transition-all ${c.type === 'close' ? 'bg-amber-500 text-white shadow-md' : 'text-slate-400 hover:bg-white'}">近く</button>
+                            <button onclick="updateRelation(${i}, 'type', 'apart')" class="px-3 py-1 text-[10px] font-black rounded-md transition-all ${c.type === 'apart' ? 'bg-slate-600 text-white shadow-md' : 'text-slate-400 hover:bg-white'}">離す</button>
+                        </div>
+                        <button onclick="removeRelation(${i})" class="text-slate-300 hover:text-rose-500 p-1 transition-colors"><i data-lucide="x-circle" class="w-4 h-4"></i></button>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function getStudentSelectHtml(selectedId, onChangeFnStr) {
+            const privacyClass = hideSensitiveInfo && selectedId != 0 ? 'hidden-name' : '';
+            return `
+                <select onchange="(${onChangeFnStr})(Number(this.value))" 
+                        class="bg-white border border-slate-200 text-slate-700 text-[10px] font-bold rounded-lg p-1 w-full outline-none focus:border-amber-400 transition-all ${privacyClass}">
+                    <option value="0">未選択</option>
+                    ${students.map(s => `<option value="${s.id}" ${s.id == selectedId ? 'selected' : ''}>${s.name}</option>`).join('')}
+                </select>
+            `;
+        }
+
+        function updateStudentName(id, name) {
+            const s = students.find(s => s.id === id);
+            if (s) s.name = name;
+            renderSeatingGrid();
+        }
+
+        document.getElementById('togglePrivacy').onclick = () => {
+            hideSensitiveInfo = !hideSensitiveInfo;
+            const icon = document.getElementById('privacyIcon');
+            const btn = document.getElementById('togglePrivacy');
+            if (hideSensitiveInfo) {
+                icon.setAttribute('data-lucide', 'eye-off');
+                btn.classList.replace('bg-slate-100', 'bg-amber-100');
+                btn.classList.replace('text-slate-500', 'text-amber-600');
+            } else {
+                icon.setAttribute('data-lucide', 'eye');
+                btn.classList.replace('bg-amber-100', 'bg-slate-100');
+                btn.classList.replace('text-amber-600', 'text-slate-500');
+            }
+            renderFrontConstraints();
+            renderFixedConstraints();
+            renderRelationConstraints();
+            lucide.createIcons();
+        };
+
+        document.querySelectorAll('.accordion-trigger').forEach(trigger => {
+            trigger.onclick = () => {
+                const targetId = trigger.getAttribute('data-target');
+                const content = document.getElementById(targetId);
+                const isOpen = content.classList.contains('active');
+                
+                // Toggle current
+                if (isOpen) {
+                    content.classList.remove('active');
+                    trigger.querySelector('i[data-lucide="chevron-down"]').style.transform = 'rotate(0deg)';
+                } else {
+                    content.classList.add('active');
+                    trigger.querySelector('i[data-lucide="chevron-down"]').style.transform = 'rotate(180deg)';
+                }
+            };
+        });
+
+        document.getElementById('addFrontBtn').onclick = () => { frontConstraints.push({ studentId: 0, maxRow: 1 }); renderFrontConstraints(); };
+        function updateFront(i, key, val) { frontConstraints[i][key] = val; renderFrontConstraints(); }
+        function removeFront(i) { frontConstraints.splice(i, 1); renderFrontConstraints(); }
+
+        document.getElementById('addFixedBtn').onclick = () => { fixedConstraints.push({ studentId: 0, index: 0 }); renderFixedConstraints(); };
+        function updateFixed(i, key, val) { fixedConstraints[i][key] = val; renderFixedConstraints(); }
+        function removeFixed(i) { fixedConstraints.splice(i, 1); renderFixedConstraints(); }
+
+        document.getElementById('addRelationBtn').onclick = () => { relationConstraints.push({ studentId1: 0, studentId2: 0, type: 'close' }); renderRelationConstraints(); };
+        function updateRelation(i, key, val) { relationConstraints[i][key] = val; renderRelationConstraints(); }
+        function removeRelation(i) { relationConstraints.splice(i, 1); renderRelationConstraints(); }
+
+        function generateSeating() {
+            let bestSeats = null;
+            let bestScore = -Infinity;
+
+            // より多くの試行回数で最適解を探す
+            for (let i = 0; i < 2000; i++) {
+                const pattern = Math.random() < 0.5 ? 0 : 1;
+                const tempSeats = Array(36).fill(null);
+                const placedIds = new Set();
+                let failed = false;
+
+                // 固定席の処理
+                for (const fc of fixedConstraints) {
+                    if (fc.studentId === 0) continue;
+                    const r = Math.floor(fc.index / 6), c = fc.index % 6;
+                    const expected = (r + c) % 2 === pattern ? 'male' : 'female';
+                    const s = students.find(x => x.id === fc.studentId);
+                    if (!s || s.gender !== expected || tempSeats[fc.index]) { failed = true; break; }
+                    tempSeats[fc.index] = s; placedIds.add(s.id);
+                }
+                if (failed) continue;
+
+                // 前方優先の処理
+                for (const f of frontConstraints) {
+                    if (f.studentId === 0 || placedIds.has(f.studentId)) continue;
+                    const s = students.find(x => x.id === f.studentId);
+                    const avail = [];
+                    for (let r = 0; r <= f.maxRow; r++) {
+                        for (let c = 0; c < 6; c++) {
+                            const idx = r * 6 + c;
+                            if (!tempSeats[idx] && s.gender === ((r + c) % 2 === pattern ? 'male' : 'female')) avail.push(idx);
+                        }
+                    }
+                    if (avail.length === 0) { failed = true; break; }
+                    const sel = avail[Math.floor(Math.random() * avail.length)];
+                    tempSeats[sel] = s; placedIds.add(s.id);
+                }
+                if (failed) continue;
+
+                // 残りの生徒を配置
+                const rem = shuffleArray(students.filter(s => !placedIds.has(s.id)));
+                for (let idx = 0; idx < 36; idx++) {
+                    if (tempSeats[idx]) continue;
+                    const r = Math.floor(idx / 6), c = idx % 6;
+                    const exp = (r + c) % 2 === pattern ? 'male' : 'female';
+                    const sIdx = rem.findIndex(s => s.gender === exp);
+                    if (sIdx === -1) { failed = true; break; }
+                    tempSeats[idx] = rem.splice(sIdx, 1)[0];
+                }
+                if (failed) continue;
+
+                // スコア計算
+                let score = 0;
+                for (const rel of relationConstraints) {
+                    if (rel.studentId1 === 0 || rel.studentId2 === 0) continue;
+                    const i1 = tempSeats.findIndex(s => s?.id === rel.studentId1);
+                    const i2 = tempSeats.findIndex(s => s?.id === rel.studentId2);
+                    if (i1 !== -1 && i2 !== -1) {
+                        const dist = Math.max(Math.abs(Math.floor(i1/6)-Math.floor(i2/6)), Math.abs(i1%6-i2%6));
+                        if (rel.type === 'close') score += (dist === 1 ? 50 : -dist * 10);
+                        else score += (dist >= 3 ? 50 : -100);
+                    }
+                }
+                if (score > bestScore) { bestScore = score; bestSeats = [...tempSeats]; }
+            }
+            return bestSeats;
+        }
+
+        document.getElementById('shuffleBtn').onclick = async () => {
+            if (isShuffling) return;
+            isShuffling = true;
+            document.getElementById('errorMsg').classList.add('hidden');
+            document.getElementById('shuffleIcon').classList.add('animate-spin');
+            document.getElementById('shuffleText').innerText = '計算中...';
+
+            const result = generateSeating();
+            if (!result) {
+                isShuffling = false;
+                document.getElementById('errorMsg').innerText = "条件が厳しすぎます！少し緩めてみてください。";
+                document.getElementById('errorMsg').classList.remove('hidden');
+                document.getElementById('shuffleIcon').classList.remove('animate-spin');
+                document.getElementById('shuffleText').innerText = '運命の席替え';
+                return;
+            }
+
+            // シャッフル演出の開始
+            document.getElementById('shuffleText').innerText = 'シャッフル中...';
+            renderSeatingGrid(result, []); // 空のrevealedでシャッフルアニメ開始
+            
+            await new Promise(r => setTimeout(r, 1200));
+
+            // 順番に開示
+            let revealed = [];
+            const indices = shuffleArray(Array.from({length:36}, (_,i)=>i));
+            
+            for (let i = 0; i < indices.length; i++) {
+                revealed.push(indices[i]);
+                const isFinalOne = i === indices.length - 1;
+                renderSeatingGrid(result, revealed, isFinalOne);
+                
+                // 徐々に加速する開示スピード
+                const delay = Math.max(10, 100 - i * 3);
+                await new Promise(r => setTimeout(r, delay));
+            }
+
+            seats = result;
+            isShuffling = false;
+            document.getElementById('shuffleIcon').classList.remove('animate-spin');
+            document.getElementById('shuffleText').innerText = '運命の席替え';
+            
+            // 最後に一瞬だけ成功演出を強調
+            renderSeatingGrid(result, Array.from({length:36},(_,i)=>i), true);
+        };
+
+        window.onload = init;
+    </script>
+</body>
+</html>
